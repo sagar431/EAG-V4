@@ -1,0 +1,17 @@
+{
+  "name": "devkit-chrome-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DevKit: 130+ offline developer tools in a Chrome side panel.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

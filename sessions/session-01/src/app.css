@@ -372,3 +372,54 @@ code.block { display: block; background: var(--surface-2); padding: 6px 8px; bor
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
 .tabs button { border: 0; background: none; padding: 6px 10px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
 .tabs button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--accent); }
+
+/* File and document tools */
+.work-result, .editor-split, .print-content { min-width: 0; overflow-wrap: anywhere; }
+.work-result img, .work-result svg, .work-result canvas, .signature-pad { max-width: 100%; height: auto; }
+.work-result figure { margin: 0; min-width: 0; }
+.image-preview { display: flex; gap: 8px; align-items: start; }
+.image-preview figure { flex: 1; }
+.image-preview canvas, .signature-pad { touch-action: none; cursor: crosshair; }
+.checkerboard { background: repeating-conic-gradient(#ccc 0 25%,white 0 50%) 0/16px 16px; }
+.gradient-preview { min-height: 160px; border-radius: 8px; }
+.editor-split { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 12px; }
+.invoice-preview,.markdown-preview { padding: 12px; border: 1px solid currentColor; border-radius: 6px; overflow: auto; }
+.pdf-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 8px; }
+.pdf-list .block { min-width: 0; }
+.pdf-list img { display: block; margin: 12px auto; }
+.signature-page { position: relative; width: fit-content; align-self: start; cursor: crosshair; }
+.signature-page canvas { display: block; }
+.signature-marker { position: absolute; color: #d34b22; pointer-events: none; }
+.signature-pad { border: 1px solid #aaa; background: white; }
+.csv-scroll { height: 330px; overflow: auto; }
+.csv-scroll td,.csv-scroll th { height: 30px; box-sizing: border-box; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.csv-scroll thead { position: sticky; top: 0; background: Canvas; }
+@media print {
+  body:has(.print-content) :is(.top,.tool-head,.related,.options,.tool-body > .row,.input-pane,.meta,.error) { display: none !important; }
+  body:has(.invoice-preview) .work-result > :not(.invoice-preview) { display: none; }
+  .print-content { color: black; background: white; border: none; overflow: visible; }
+  .editor-split { display: block; }
+}
+.tool-body .options > * { max-width: 100%; }
+.work-result .csv-scroll { max-width: 100%; }
+
+/* Local pictograms accompany the text labels in every catalog view. */
+.tool-symbol {
+  --symbol-ink: hsl(var(--symbol-hue) 62% 33%);
+  --symbol-bg: hsl(var(--symbol-hue) 66% 94%);
+  display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
+  border-radius: 10px; background: var(--symbol-bg); color: var(--symbol-ink);
+}
+[data-theme='dark'] .tool-symbol {
+  --symbol-ink: hsl(var(--symbol-hue) 80% 78%);
+  --symbol-bg: hsl(var(--symbol-hue) 32% 21%);
+}
+.tool-symbol svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.card-link { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: 10px; padding-block: 12px; }
+.card-copy { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.card-top { flex-wrap: wrap; margin: 2px 0 0; }
+.suggestion { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 7px; }
+.suggestion .tool-symbol { grid-row: 1 / span 2; color: var(--symbol-ink); }
+.tool-chip { display: inline-flex; align-items: center; gap: 5px; }
+.suggestion .tool-symbol, .tool-chip .tool-symbol { width: 24px; height: 24px; border-radius: 6px; }
+.suggestion .tool-symbol svg, .tool-chip .tool-symbol svg { width: 16px; height: 16px; }

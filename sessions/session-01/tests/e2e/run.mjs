@@ -1,7 +1,7 @@
 // End-to-end check: load the unpacked extension in Chromium, open every tool, and run key workflows.
 // Usage: npm run test:e2e   (set HEADED=1 to watch, SHOTS=1 to save screenshots to evidence/screenshots)
 import { chromium } from 'playwright-core';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,8 +35,13 @@ try {
   await page.waitForSelector('.card-link');
   const ids = await page.$$eval('main.home section:last-of-type .card-link', (els) => els.map((e) => e.dataset.tool));
   console.log(`Extension ${id} loaded with ${ids.length} tools.`);
-  check(ids.length === 134, `Expected 134 tools on the home page, found ${ids.length}.`);
+  check(ids.length === 155, `Expected 155 tools on the home page, found ${ids.length}.`);
 
+  // Every catalog card loads a nonempty local pictogram in Chromium.
+  await page.waitForFunction(() => {
+    const icons = [...document.querySelectorAll('main.home section:last-of-type .card-link .tool-symbol svg')];
+    return icons.length === 155 && icons.every(icon => icon.getBBox().width > 0);
+  });
   // 1. Every tool renders without exceptions or unexpected error boxes.
   // Tools whose built-in sample intentionally demonstrates an error state:
   const expectedErrorUi = new Set(['xml-validator', 'json-validator']);
@@ -51,7 +56,7 @@ try {
     if (shown.length && !expectedErrorUi.has(tid)) failures.push(`${tid}: error shown on load → ${shown[0].slice(0, 160)}`);
     const real = errors.filter((e) => !/Failed to load resource|ERR_BLOCKED|net::|Content Security Policy|Refused to connect/.test(e));
     if (real.length) failures.push(`${tid}: ${real[0].slice(0, 200)}`);
-    if (process.env.SHOTS && ['json-studio', 'regex-tester', 'diff-checker', 'jwt-decoder', 'color-picker', 'cron-helper', 'code-to-image', 'subnet-calculator', 'contrast-checker', 'html-css-js-playground'].includes(tid)) {
+    if (process.env.SHOTS && ['json-studio', 'regex-tester', 'diff-checker', 'jwt-decoder', 'color-picker', 'cron-helper', 'code-to-image', 'subnet-calculator', 'contrast-checker', 'html-css-js-playground','csv-charts','markdown-editor','gradient-generator','qr-code-generator'].includes(tid)) {
       mkdirSync(shotsDir, { recursive: true });
       await page.screenshot({ path: join(shotsDir, `${tid}.png`), fullPage: false });
     }
@@ -129,8 +134,181 @@ try {
   await page.waitForTimeout(700);
   check(page.url().endsWith('#tool/base64-decoder') && (await page.locator('.tool-body .output textarea').first().inputValue()) === 'hello', 'Context menu tool routing should decode the selection');
 
+  // Generated fixtures go through the file picker and the actual download path.
+  const tool = async tid => {
+    await page.goto(base+'#tool/'+tid);
+    await page.waitForSelector('.tool-body');
+  };
+  const {PDFDocument} = await import('../../src/vendor/pdf-lib.mjs');
+  const pdfFixture = async (name,n) => {
+    const doc=await PDFDocument.create();
+    for(let i=0;i<n;i++) doc.addPage([240,320]).drawText(name+' page '+(i+1),{x:20,y:210});
+    return {name:name+'.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())};
+  };
+  const a=await pdfFixture('First',1), b=await pdfFixture('Second',2);
+  await tool('merge-pdf');
+  await page.locator('.tool-body input[type=file]').setInputFiles([a,b]);
+  await page.getByText('2 file(s) ready',{exact:true}).waitFor();
+  const pdfDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Save PDF',exact:true}).click();
+  const merged = await PDFDocument.load(readFileSync(await (await pdfDownload).path()));
+  check(merged.getPageCount()===3,'Merged download must contain all three pages');
+  await tool('organize-pdf');
+  await page.locator('.tool-body input[type=file]').setInputFiles(b);
+  await page.getByAltText('Page 2').waitFor();
+  if(process.env.SHOTS) await page.screenshot({path:join(shotsDir,'organize-pdf.png')});
+
+  const png=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=960;c.height=540;const g=c.getContext('2d');
+    const gradient=g.createLinearGradient(0,0,960,540);gradient.addColorStop(0,'#17495a');gradient.addColorStop(1,'#e2b47d');
+    g.fillStyle=gradient;g.fillRect(0,0,960,540);g.fillStyle='white';g.font='36px sans-serif';g.fillText('DevKit image fixture',60,100);
+    return c.toDataURL().split(',')[1];
+  });
+  const original=Buffer.from(png,'base64');
+  await tool('image-compressor');
+  await page.locator('.tool-body input[type=file]').setInputFiles({name:'gradient.png',mimeType:'image/png',buffer:original});
+  await page.getByLabel('Max width',{exact:true}).fill('480');
+  await page.getByRole('button',{name:'Process images'}).click();
+  await page.getByText('1 image(s) ready',{exact:true}).waitFor();
+  const compressed=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download',exact:true}).click();
+  check(readFileSync(await (await compressed).path()).length < original.length,'Compressed fixture should shrink');
+  if(process.env.SHOTS) await page.screenshot({path:join(shotsDir,'image-compressor.png')});
+
+  await tool('unit-converter');
+  await page.getByLabel('From unit',{exact:true}).selectOption('km');
+  check(await page.locator('tr').filter({has:page.getByRole('rowheader',{name:'m',exact:true})}).innerText().then(s=>s.includes('1000')),'1 km should be 1000 m');
+  await tool('invoice-generator');
+  await page.getByLabel('qty',{exact:true}).fill('2');
+  await page.getByLabel('rate',{exact:true}).fill('125.25');
+  await page.getByLabel('tax',{exact:true}).fill('18');
+  check((await page.locator('.invoice-preview tr').last().innerText()).includes('295.59'),'Invoice total with 18% tax');
+  await tool('qr-code-generator');
+  await page.getByLabel('Value',{exact:true}).fill('DevKit QR fixture');
+  const qrDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download SVG'}).click();
+  check(readFileSync(await (await qrDownload).path(),'utf8').includes('<path'),'QR export contains a module path');
+
+  await tool('csv-studio');
+  const csv='id,value\n'+Array.from({length:50000},(_,i)=>i+','+(i*2)).join('\n');
+  await page.getByRole('button',{name:'Open CSV or TSV'}).locator('input').setInputFiles({name:'rows.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+  await page.getByText('50000 of 50000 rows',{exact:true}).waitFor();
+  check(await page.locator('.csv-scroll tbody tr').count()<30,'CSV Studio should virtualize its table');
+  await page.locator('.csv-scroll').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await page.locator('.csv-scroll').getByText('49999',{exact:true}).waitFor();
+
+  await tool('split-pdf');
+  await page.locator('.tool-body input[type=file]').setInputFiles(b);
+  await page.getByText('1 file(s) ready',{exact:true}).waitFor();
+  await page.getByLabel('Split by',{exact:true}).selectOption('Every page');
+  const partsDownload = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download ZIP'}).click();
+  const zip = readFileSync(await (await partsDownload).path());
+  check(zip.readUInt16LE(zip.length-12)===2,'Split PDF archive contains two parts');
+
+  await tool('sign-pdf');
+  await page.locator('.tool-body input[accept="application/pdf,.pdf"]').setInputFiles(b);
+  await page.locator('.signature-page canvas').waitFor();
+  await page.locator('.signature-page canvas').click({position:{x:45,y:75}});
+  const signedDownload = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Save PDF',exact:true}).click();
+  const signed = await PDFDocument.load(readFileSync(await (await signedDownload).path()));
+  check(signed.getPageCount()===2 && signed.getPage(0).node.Resources().get(
+    (await import('../../src/vendor/pdf-lib.mjs')).PDFName.of('XObject')
+  )!==undefined,'Signed PDF contains an image resource');
+
+  await tool('remove-background');
+  const readbackWarnings = [];
+  const onReadback = message => {
+    if (message.text().includes('willReadFrequently')) readbackWarnings.push(message.text());
+  };
+  page.on('console', onReadback);
+  const pixelReads = () => page.evaluate(() => window.backgroundPixelReads);
+  await page.evaluate(() => {
+    const prototype = CanvasRenderingContext2D.prototype;
+    const read = prototype.getImageData;
+    window.backgroundPixelReads = 0;
+    prototype.getImageData = function (...args) {
+      window.backgroundPixelReads++;
+      return read.apply(this,args);
+    };
+    window.restorePixelReader = () => { prototype.getImageData = read; };
+  });
+  await page.locator('.tool-body input[type=file]').setInputFiles({name:'background.png',mimeType:'image/png',buffer:original});
+  const preview = page.locator('.image-preview canvas');
+  await preview.waitFor();
+  check(await preview.evaluate(c => c.getContext('2d').getContextAttributes().willReadFrequently), 'Color picker canvas should optimize pixel reads');
+  for (const x of [8,16,24,8]) await preview.click({position:{x,y:8}});
+  const pickedColor = await page.getByLabel('Background color',{exact:true}).inputValue();
+  await page.getByRole('button',{name:'Remove background',exact:true}).click();
+  await page.getByText('Background removed',{exact:true}).waitFor();
+  await preview.click({position:{x:8,y:8}});
+  check(await page.getByLabel('Background color',{exact:true}).inputValue()===pickedColor, 'Color picking after removal should sample the original');
+  check(readbackWarnings.length===0,'Repeated color picking should avoid Canvas2D readback warnings');
+  check(await pixelReads() === 1, 'Background removal should read pixels only once per loaded image');
+  await page.evaluate(() => window.restorePixelReader());
+  await page.locator('.tool-body input[type=file]').setInputFiles(join(root,'evidence/fixtures/background-demo.svg'));
+  await page.getByText('background-demo.svg',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.image-preview canvas')?.width===440);
+  await page.getByRole('button',{name:'Remove background',exact:true}).click();
+  await page.getByText('Background removed',{exact:true}).waitFor();
+  async function exportedAlpha() {
+    const event=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download image',exact:true}).click();
+    const bytes=readFileSync(await (await event).path()).toString('base64');
+    return page.evaluate(async base64=>{
+      const img=new Image();img.src='data:image/png;base64,'+base64;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
+      return [[20,20],[115,190]].map(([x,y])=>g.getImageData(x,y,1,1).data[3]);
+    },bytes);
+  }
+  check(JSON.stringify(await exportedAlpha())==='[0,255]','Export should preserve the white camera body and clear its white surroundings');
+  await page.getByLabel('Preview action',{exact:true}).selectOption('Restore object');
+  const frame=await preview.boundingBox();
+  await preview.click({position:{x:20*frame.width/440,y:20*frame.height/360}});
+  check(JSON.stringify(await exportedAlpha())==='[255,255]','Restore brush should put the original opaque pixels into the export');
+  page.off('console', onReadback);
+
+  await tool('screenshot-studio');
+  await page.locator('.tool-body input[type=file]').setInputFiles({name:'studio.png',mimeType:'image/png',buffer:original});
+  const studioCanvas=page.locator('.image-preview canvas');
+  await studioCanvas.waitFor();
+  await page.getByLabel('Annotation',{exact:true}).selectOption('Crop');
+  const box=await studioCanvas.boundingBox();
+  await page.mouse.move(box.x+20,box.y+20);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.65,box.y+box.height*.60);
+  await page.mouse.up();
+  const cropped=await studioCanvas.evaluate(c=>c.width);
+  check(cropped>0 && cropped<960,'Studio crop should change the pixel dimensions');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  check(await studioCanvas.evaluate(c=>c.width)===960,'Undo should restore original image');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  check(await studioCanvas.evaluate(c=>c.width)===cropped,'Redo should restore crop');
+
+  await tool('markdown-editor');
+  await page.getByRole('textbox',{name:'Markdown',exact:true}).fill('# Local notes\n\n- [x] Reviewed\n\n<img src="https://example.invalid/image">');
+  await page.locator('.markdown-preview h1').filter({hasText:'Local notes'}).waitFor();
+  check(await page.locator('.markdown-preview img').count()===0,'Preview must remove remote images');
+  check(await page.locator('.markdown-preview input:checked').count()===1,'Preview should retain task lists');
+
+  await page.goto(base);
+  await page.evaluate(async () => {
+    const transfer=new DataTransfer();
+    transfer.items.add(new File(['City,Count\nDelhi,4'],'sample.csv',{type:'text/csv'}));
+    document.querySelector('main.home').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
+  });
+  await page.locator('.suggestion').filter({hasText:'CSV Studio'}).click();
+  await page.getByText('1 of 1 rows',{exact:true}).waitFor();
+  check((await page.locator('.csv-scroll tbody').innerText()).includes('Delhi'),'Home drop carries file to CSV Studio');
+
   // Side-panel width layout.
   await page.setViewportSize({ width: 400, height: 800 });
+  for (const tid of ['screenshot-studio','image-compressor','image-converter','resize-crop','exif-viewer','remove-background','merge-pdf','split-pdf','organize-pdf','images-to-pdf','watermark-page-numbers','sign-pdf','csv-studio','csv-charts','word-counter','markdown-editor','gradient-generator','password-generator','qr-code-generator','unit-converter','invoice-generator']) {
+    await tool(tid);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),tid+' must fit a 400px panel');
+  }
   await page.goto(`chrome-extension://${id}/panel.html#tool/diff-checker`);
   await page.waitForSelector('.diff');
   check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'Side-panel layout should not scroll horizontally');
@@ -139,6 +317,9 @@ try {
     await page.goto(`chrome-extension://${id}/panel.html`);
     await page.waitForSelector('.card-link');
     await page.screenshot({ path: join(shotsDir, 'side-panel-home.png') });
+    await page.getByRole('tab',{name:'PDF',exact:true}).click();
+    await page.locator('main.home .card-link').first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shotsDir, 'side-panel-pdf-tools.png') });
   }
 } finally {
   await context.close();

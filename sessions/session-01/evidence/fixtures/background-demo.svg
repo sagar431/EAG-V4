@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="360" viewBox="0 0 440 360">
+  <rect width="440" height="360" fill="#fff"/>
+  <!-- White camera body on a white background, with a small break in its outline. -->
+  <path d="M217 99H170l-14 20H90q-10 0-10 10v119q0 10 10 10h260q10 0 10-10V129q0-10-10-10h-75l-14-20h-39" stroke="#19384b" stroke-width="5" stroke-linecap="butt" fill="none"/>
+  <circle cx="220" cy="185" r="45" fill="#427c86"/>
+  <circle cx="220" cy="185" r="31" fill="#19384b"/>
+  <circle cx="209" cy="173" r="8" fill="#fff"/>
+  <rect x="301" y="135" width="31" height="12" rx="3" fill="#e19556"/>
+</svg>

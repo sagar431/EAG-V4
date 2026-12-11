@@ -1,6 +1,8 @@
 // DevKit service worker: toolbar click opens the side panel; context menus route selected text to tools.
 
 const MENU = [
+  ['count-words', 'Count words', 'word-counter'],
+  ['edit-markdown', 'Open in Markdown Editor', 'markdown-editor'],
   ['devkit-detect', 'Open in DevKit (auto-detect)', null],
   ['devkit-json', 'Format JSON', 'json-formatter'],
   ['devkit-jwt', 'Decode JWT', 'jwt-decoder'],
@@ -13,10 +15,24 @@ const MENU = [
   ['devkit-case', 'Convert case (camelCase)', 'camel-case'],
 ];
 
+const contextual = [
+  ['image-compressor','Compress this image','image'], ['image-converter','Convert this image','image'],
+  ['remove-background','Remove background','image'], ['exif-viewer','View/remove EXIF','image'],
+  ['qr-page','QR code for this page','page'], ['qr-link','QR code for this link','link'],
+];
+
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === 'screenshot-studio' && tab?.windowId !== undefined) {
+    chrome.sidePanel.open({windowId:tab.windowId}).catch(() => {});
+    chrome.storage.session.set({inbox:{tool:command,text:'',at:Date.now()}});
+  }
+});
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'devkit-root', title: 'DevKit', contexts: ['selection', 'link'] });
+    chrome.contextMenus.create({ id: 'devkit-root', title: 'DevKit', contexts: ['selection', 'link', 'page', 'image'] });
+    for (const [id,title,context] of contextual) chrome.contextMenus.create({id, title, parentId:'devkit-root', contexts:[context]});
     for (const [id, title] of MENU) chrome.contextMenus.create({ id, parentId: 'devkit-root', title, contexts: ['selection'] });
     chrome.contextMenus.create({ id: 'devkit-clean-link', parentId: 'devkit-root', title: 'Clean this link', contexts: ['link'] });
   });
@@ -26,10 +42,22 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   let text = info.selectionText ?? '';
   let tool = MENU.find(([id]) => id === info.menuItemId)?.[2] ?? null;
   if (info.menuItemId === 'devkit-clean-link') { text = info.linkUrl ?? ''; tool = 'url-cleaner'; }
-  if (!text) return;
+  const entry = contextual.find(([id]) => id === info.menuItemId);
+  const imageUrl = entry?.[2] === 'image' ? info.srcUrl : undefined;
+  if (entry) {
+    tool = imageUrl ? entry[0] : 'qr-code-generator';
+    text = imageUrl ? '' : info.linkUrl || info.pageUrl || '';
+  }
+  if (!text && !imageUrl) return;
   // sidePanel.open must be called synchronously inside the user gesture, before any await.
   const opening = tab?.windowId !== undefined ? chrome.sidePanel.open({ windowId: tab.windowId }) : Promise.resolve();
   // The selected text stays in session storage (memory only) for at most a minute until the panel reads it.
-  chrome.storage.session.set({ inbox: { text: text.slice(0, 500000), tool, at: Date.now() } });
+  const inbox = {text: text.slice(0, 500000), tool, at: Date.now()};
+  if (imageUrl) inbox.imageUrl = imageUrl;
+  chrome.storage.session.set({inbox}).catch(() => {
+    if (imageUrl) chrome.storage.session.set({inbox: {
+      tool, at:Date.now(), inputError:'The image is too large for the context menu. Save it locally and drop it here.'
+    }});
+  });
   opening.catch(() => {});
 });

@@ -12,16 +12,23 @@ import network from './network.js';
 import design from './design.js';
 import images from './images.js';
 
-export const TOOLS = [...regex, ...json, ...text, ...encoding, ...web, ...dev, ...data, ...markup, ...security, ...network, ...design, ...images];
+import media from './media.js';
+import pdf from './pdf.js';
+import csv from './csv.js';
+import writing from './writing.js';
+import utilities from './utilities.js';
+import invoice from './invoice.js';
+
+export const TOOLS = [...regex, ...json, ...text, ...encoding, ...web, ...dev, ...data, ...markup, ...security, ...network, ...design, ...images, ...media, ...pdf, ...csv, ...writing, ...utilities, ...invoice];
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.id, t]));
 
-export const CATEGORIES = ['Developer', 'JSON', 'Text', 'Encoding', 'Web', 'HTTP', 'Security', 'Generators', 'SQL', 'Data', 'Formatters', 'Playgrounds', 'Network', 'Design', 'Images', 'Files', 'Browser', 'Reference'];
+export const CATEGORIES = ['Developer', 'JSON', 'Text', 'Encoding', 'Web', 'HTTP', 'Security', 'Generators', 'SQL', 'Data', 'Formatters', 'Playgrounds', 'Network', 'Design', 'Images', 'Files', 'Browser', 'Reference', 'PDF', 'Utilities', 'Business'];
 
-export const WORKS_WITH = [['text', 'Text'], ['json', 'JSON'], ['html', 'HTML'], ['image', 'Image'], ['sql', 'SQL'], ['csv', 'CSV'], ['yaml', 'YAML'], ['xml', 'XML']];
+export const WORKS_WITH = [['text', 'Text'], ['json', 'JSON'], ['html', 'HTML'], ['image', 'Image'], ['sql', 'SQL'], ['csv', 'CSV'], ['yaml', 'YAML'], ['xml', 'XML'], ['pdf', 'PDF']];
 
 export const FEATURED = ['regex-tester', 'diff-checker', 'jwt-decoder'];
-export const POPULAR = ['color-picker', 'json-formatter', 'uuid-generator', 'mock-data-generator', 'url-cleaner', 'timestamp-converter', 'base64-encoder', 'contrast-checker'];
+export const POPULAR = ['color-picker', 'json-formatter', 'uuid-generator', 'mock-data-generator', 'url-cleaner', 'timestamp-converter', 'base64-encoder', 'contrast-checker', 'screenshot-studio', 'merge-pdf', 'csv-studio'];
 
 /** Inspect arbitrary text and suggest the most relevant tools, best first. */
 export function detect(input) {
@@ -75,6 +82,9 @@ export function detect(input) {
   if (/^otpauth:\/\//.test(s)) add('totp-generator', '2FA setup link');
   if (/^(feat|fix|docs|chore|refactor|test|perf|build|ci|style|revert)(\(.+\))?!?:/.test(s)) add('conventional-commit', 'Conventional commit message');
   if (/[\u00A0\u200B-\u200D\u2060\uFEFF]/.test(s)) add('whitespace-visualizer', 'Contains invisible characters');
+  const lines = s.split(/\r?\n/, 3);
+  if (lines.length > 1 && [',','\t',';'].some(d => lines[0].includes(d) && lines.every(l => l.split(d).length === lines[0].split(d).length))) add('csv-studio', 'Tabular text');
+  if (s.length >= 160 && s.split(/\s+/).length >= 25) add('word-counter', 'Count words in prose');
   // General text fallbacks.
   if (out.length < 4) {
     if (oneLine && s.length < 120) { add('slug-generator', 'Make a URL slug'); add('camel-case', 'Convert case'); }

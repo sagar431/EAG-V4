@@ -423,3 +423,74 @@ test('reference data', () => {
   assert.match(REF.buildGitignore(['Node', 'macOS']), /node_modules\/[\s\S]*\.DS_Store/);
   assert.equal(REF.ASCII_TABLE[65].char, 'A');
 });
+
+import { imageMetadata,eraseBackground } from '../src/lib/image.js';
+import { pageRanges } from '../src/lib/pdf.js';
+import { convertUnits } from '../src/lib/units.js';
+import { invoiceTotals } from '../src/lib/invoice.js';
+import { columnStats,aggregate } from '../src/lib/csv.js';
+import { gradientCss,wordStats,entropy,words } from '../src/lib/writing.js';
+
+test('EXIF orientation and lossless segment removal',()=>{
+  const tiff=[73,73,42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,6,0,0,0,0,0,0,0];
+  const payload=[69,120,105,102,0,0,...tiff];
+  const bytes=Uint8Array.from([255,216,255,225,0,payload.length+2,...payload,255,237,0,3,42,255,218,0,2,42,255,217]);
+  const meta=imageMetadata(bytes);
+  assert.equal(meta.details.Orientation,6);assert.equal(meta.removed,2);
+  assert.deepEqual([...Buffer.concat(meta.parts)],[255,216,255,218,0,2,42,255,217]);
+  assert.throws(()=>imageMetadata(bytes.slice(0,11)),/Truncated/);
+});
+test('edge-connected color removal preserves interior islands',()=>{
+  const pixels=new Uint8ClampedArray(5*5*4).fill(255);
+  for(const i of [7,11,13,17])pixels[i*4]=0;
+  eraseBackground(pixels,5,5,[255,255,255],0,true,false);
+  assert.equal(pixels[3],0);assert.equal(pixels[12*4+3],255);
+});
+test('PDF ranges preserve source order and reject out-of-bounds pages',()=>{
+  assert.deepEqual(pageRanges('1-3, 5, 8-',9),[[0,1,2],[4],[7,8]]);
+  for(const bad of ['0','1-10','3-2','1,','1.5'])assert.throws(()=>pageRanges(bad,9));
+});
+test('SI, binary and affine units',()=>{
+  assert.equal(convertUnits('Length','km',1).m,1000);
+  assert.equal(convertUnits('Temperature','°F',32).K,273.15);
+  assert.equal(convertUnits('Data','KiB',1).B,1024);
+  assert.equal(convertUnits('Data','KB',1).B,1000);
+});
+test('invoice line discount and split tax reconcile in minor units',()=>{
+  const totals=invoiceTotals([{qty:'3',rate:'0.10',tax:'18'}],'10','CGST + SGST');
+  assert.deepEqual(totals,{Subtotal:'0.30',Discount:'0.03',Taxable:'0.27',CGST:'0.02',SGST:'0.03',Total:'0.32'});
+  assert.equal(invoiceTotals([{qty:'1.50',rate:'2.35',tax:'0'}]).Total,'3.53');
+  assert.throws(()=>invoiceTotals([],101));assert.throws(()=>invoiceTotals([{qty:'-1',rate:'1',tax:'0'}]));
+});
+test('CSV statistics distinguish zero and missing values',()=>{
+  const rows=[['A','2'],['A','0'],['B',''],['B','4']];
+  assert.deepEqual(columnStats(rows,1),{type:'Number',empty:1,unique:3,min:0,max:4,mean:2});
+  assert.deepEqual(aggregate(rows,0,1,'Average'),[['A',1],['B',4]]);
+  assert.deepEqual(aggregate(rows,0,1,'Count'),[['A',2],['B',2]]);
+});
+test('gradient stop order, word boundaries and password entropy',()=>{
+  assert.equal(gradientCss('linear',90,[{at:100,color:'#ffffff'},{at:0,color:'#000000'}]),'linear-gradient(90deg, #000000 0%, #ffffff 100%)');
+  assert.equal(entropy(8,16),32);assert.equal(new Set(words).size,words.length);assert.ok(words.length<=256);
+  const s=wordStats('Hello!\n\nHello again.');assert.equal(s.words,3);assert.equal(s.paragraphs,2);assert.deepEqual(s.keywords[0],['hello',2]);
+});
+test('PNG text removal preserves image chunks; progressive JPEG strips inter-scan APP13',()=>{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
+  const text=Buffer.from([0,0,0,3,116,69,88,116,97,0,98,0,0,0,0]);
+  const meta=imageMetadata(Buffer.concat([png.subarray(0,33),text,png.subarray(33)]));
+  assert.deepEqual(Buffer.concat(meta.parts),png);
+  assert.deepEqual(meta.details,{Width:1,Height:1});
+  const scan=[255,218,0,2,41,255,0,42,255,208,22];
+  const jpeg=Uint8Array.from([255,216,...scan,255,237,0,3,23,...scan,255,217]);
+  assert.deepEqual([...Buffer.concat(imageMetadata(jpeg).parts)],[255,216,...scan,...scan,255,217]);
+});
+test('object protection closes a broken outline without erasing the matching interior',async()=>{
+  const {borderColor,removeBackdrop}=await import('../src/lib/image.js');
+  const n=21,p=new Uint8ClampedArray(n*n*4).fill(255);
+  for(let y=5;y<=15;y++)for(let x=5;x<=15;x++){
+    if((x===5||x===15||y===5||y===15)&&!(y===5&&x===10))p[(y*n+x)*4]=0;
+  }
+  assert.deepEqual(borderColor(p,n,n),[255,255,255]);
+  removeBackdrop(p,n,n,[255,255,255],20,true);
+  assert.equal(p[3],0);assert.equal(p[(10*n+10)*4+3],255);
+  assert.equal(p[(10*n+5)*4+3],255);
+});

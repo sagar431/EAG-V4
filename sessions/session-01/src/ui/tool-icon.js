@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 
 const families = {
+  AI: ['agent', 265],
   Images: ['image', 166], PDF: ['photo-page', 10], Data: ['table', 204], Text: ['type', 267],
   Security: ['lock', 38], Utilities: ['ruler', 193], Business: ['receipt', 144],
   Developer: ['terminal', 242], JSON: ['braces', 218], Encoding: ['binary', 282],

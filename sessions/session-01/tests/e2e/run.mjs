@@ -35,12 +35,12 @@ try {
   await page.waitForSelector('.card-link');
   const ids = await page.$$eval('main.home section:last-of-type .card-link', (els) => els.map((e) => e.dataset.tool));
   console.log(`Extension ${id} loaded with ${ids.length} tools.`);
-  check(ids.length === 155, `Expected 155 tools on the home page, found ${ids.length}.`);
+  check(ids.length === 156, `Expected 156 tools on the home page, found ${ids.length}.`);
 
   // Every catalog card loads a nonempty local pictogram in Chromium.
   await page.waitForFunction(() => {
     const icons = [...document.querySelectorAll('main.home section:last-of-type .card-link .tool-symbol svg')];
-    return icons.length === 155 && icons.every(icon => icon.getBBox().width > 0);
+    return icons.length === 156 && icons.every(icon => icon.getBBox().width > 0);
   });
   // 1. Every tool renders without exceptions or unexpected error boxes.
   // Tools whose built-in sample intentionally demonstrates an error state:
@@ -303,9 +303,51 @@ try {
   await page.getByText('1 of 1 rows',{exact:true}).waitFor();
   check((await page.locator('.csv-scroll tbody').innerText()).includes('Delhi'),'Home drop carries file to CSV Studio');
 
+  // DevKit Agent against a mocked OpenRouter (no key, no network): tool call, streamed answer, retry, Vertex routing.
+  {
+    const sseBody = (chunks) => chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n';
+    const text = (s, provider = 'Google') => sseBody([...s.match(/[\s\S]{1,12}/g).map((p) => ({ provider, choices: [{ index: 0, delta: { content: p } }] })), { provider, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 300, completion_tokens: 40, cost: 0 } }]);
+    const final = JSON.stringify({ answer: 'The next minor version is 1.5.0.', result: '1.5.0', tools_used: ['semver'] });
+    let scenario = 'ok';
+    const bodies = [];
+    await context.route('https://openrouter.ai/**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } });
+      const body = req.postDataJSON();
+      bodies.push(body);
+      const hasTool = body.messages.some((m) => m.role === 'tool');
+      const retrying = body.messages.at(-1).role === 'user' && /rejected/.test(body.messages.at(-1).content);
+      let out;
+      if (!hasTool) out = sseBody([{ provider: 'Google', choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'semver', arguments: '{"operation":"bump","version":"1.4.2","other":"minor"}' } }] } }] }, { provider: 'Google', choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 900, completion_tokens: 20 } }]);
+      else if (scenario === 'retry' && !retrying) out = text('```json\n' + final + '\n```');
+      else out = text(final);
+      await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' }, body: out });
+    });
+    await page.evaluate(() => chrome.storage.local.set({ openrouterKey: 'sk-or-mock-key-0000' }));
+    for (const s of ['ok', 'retry']) {
+      scenario = s;
+      bodies.length = 0;
+      await tool('devkit-agent');
+      await page.getByText('Key saved in this browser').waitFor({ state: 'attached' });
+      await page.getByRole('textbox', { name: 'Task' }).fill('What is the next minor version after 1.4.2?');
+      await page.getByRole('button', { name: 'Run agent' }).click();
+      await page.locator('.agent-answer').waitFor({ timeout: 10000 });
+      check((await page.textContent('.agent-answer')).includes('1.5.0'), `Agent (${s}) should show the validated answer`);
+      check((await page.textContent('.agent-steps')).includes('semver'), `Agent (${s}) should show the tool step`);
+      check((await page.textContent('.tool-body')).includes(s === 'ok' ? 'Valid JSON on first try' : 'Valid JSON after 1 retry'), `Agent (${s}) JSON badge`);
+      check((await page.textContent('.tool-body')).includes('Vertex ✓'), `Agent (${s}) should confirm the Vertex route`);
+      check(bodies.length === (s === 'ok' ? 2 : 3), `Agent (${s}) should make ${s === 'ok' ? 2 : 3} model calls, made ${bodies.length}`);
+      check(bodies.every((b) => b.stream === true && JSON.stringify(b.provider) === '{"only":["google-vertex"],"allow_fallbacks":false,"require_parameters":true}'), 'Every request must stream and be Vertex-only');
+      check(bodies.every((b) => !JSON.stringify(b).includes('sk-or-mock-key')), 'The key must never appear in a request body');
+      if (process.env.SHOTS && s === 'retry') await page.screenshot({ path: join(shotsDir, 'devkit-agent.png'), fullPage: true });
+    }
+    await context.unroute('https://openrouter.ai/**');
+    await page.evaluate(() => chrome.storage.local.remove('openrouterKey'));
+  }
+
   // Side-panel width layout.
   await page.setViewportSize({ width: 400, height: 800 });
-  for (const tid of ['screenshot-studio','image-compressor','image-converter','resize-crop','exif-viewer','remove-background','merge-pdf','split-pdf','organize-pdf','images-to-pdf','watermark-page-numbers','sign-pdf','csv-studio','csv-charts','word-counter','markdown-editor','gradient-generator','password-generator','qr-code-generator','unit-converter','invoice-generator']) {
+  for (const tid of ['devkit-agent','screenshot-studio','image-compressor','image-converter','resize-crop','exif-viewer','remove-background','merge-pdf','split-pdf','organize-pdf','images-to-pdf','watermark-page-numbers','sign-pdf','csv-studio','csv-charts','word-counter','markdown-editor','gradient-generator','password-generator','qr-code-generator','unit-converter','invoice-generator']) {
     await tool(tid);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),tid+' must fit a 400px panel');
   }

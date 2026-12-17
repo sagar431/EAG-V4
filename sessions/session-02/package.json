@@ -1,0 +1,13 @@
+{
+  "name": "devkit-agent-session-02",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Session 02: DevKit Agent on Vertex Gemini via OpenRouter, with streaming, schema-validated JSON and a two-model benchmark.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "bench:mock": "node bench/run.mjs --mock",
+    "bench": "node bench/run.mjs"
+  },
+  "license": "MIT"
+}

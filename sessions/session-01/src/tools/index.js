@@ -18,16 +18,17 @@ import csv from './csv.js';
 import writing from './writing.js';
 import utilities from './utilities.js';
 import invoice from './invoice.js';
+import agent from './agent.js';
 
-export const TOOLS = [...regex, ...json, ...text, ...encoding, ...web, ...dev, ...data, ...markup, ...security, ...network, ...design, ...images, ...media, ...pdf, ...csv, ...writing, ...utilities, ...invoice];
+export const TOOLS = [...agent, ...regex, ...json, ...text, ...encoding, ...web, ...dev, ...data, ...markup, ...security, ...network, ...design, ...images, ...media, ...pdf, ...csv, ...writing, ...utilities, ...invoice];
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.id, t]));
 
-export const CATEGORIES = ['Developer', 'JSON', 'Text', 'Encoding', 'Web', 'HTTP', 'Security', 'Generators', 'SQL', 'Data', 'Formatters', 'Playgrounds', 'Network', 'Design', 'Images', 'Files', 'Browser', 'Reference', 'PDF', 'Utilities', 'Business'];
+export const CATEGORIES = ['AI', 'Developer', 'JSON', 'Text', 'Encoding', 'Web', 'HTTP', 'Security', 'Generators', 'SQL', 'Data', 'Formatters', 'Playgrounds', 'Network', 'Design', 'Images', 'Files', 'Browser', 'Reference', 'PDF', 'Utilities', 'Business'];
 
 export const WORKS_WITH = [['text', 'Text'], ['json', 'JSON'], ['html', 'HTML'], ['image', 'Image'], ['sql', 'SQL'], ['csv', 'CSV'], ['yaml', 'YAML'], ['xml', 'XML'], ['pdf', 'PDF']];
 
-export const FEATURED = ['regex-tester', 'diff-checker', 'jwt-decoder'];
+export const FEATURED = ['devkit-agent', 'regex-tester', 'diff-checker', 'jwt-decoder'];
 export const POPULAR = ['color-picker', 'json-formatter', 'uuid-generator', 'mock-data-generator', 'url-cleaner', 'timestamp-converter', 'base64-encoder', 'contrast-checker', 'screenshot-studio', 'merge-pdf', 'csv-studio'];
 
 /** Inspect arbitrary text and suggest the most relevant tools, best first. */

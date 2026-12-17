@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "description": "DevKit Agent baseline task set. Each task has an automatic check on the model's final `result` field, the DevKit tools it should use, and a `truth` call that proves the expected value with DevKit's own code (see tests/tasks.test.mjs).",
+  "tasks": [
+    {
+      "id": "t01-timestamp-utc",
+      "prompt": "Convert the Unix timestamp 1700000000 to ISO 8601 in UTC.",
+      "expect_tools": ["timestamp_convert"],
+      "check": { "kind": "regex", "value": "^2023-11-14T22:13:20(\\.000)?Z$" },
+      "truth": { "tool": "timestamp_convert", "args": { "value": "1700000000" }, "field": "iso8601_utc" }
+    },
+    {
+      "id": "t02-timestamp-ist",
+      "prompt": "What is the Unix timestamp 1700000000 in the Asia/Kolkata time zone? Put the ISO 8601 time with its UTC offset in result.",
+      "expect_tools": ["timestamp_convert"],
+      "check": { "kind": "contains", "value": "2023-11-15T03:43:20+05:30" },
+      "truth": { "tool": "timestamp_convert", "args": { "value": "1700000000", "time_zone": "Asia/Kolkata" }, "field": "iso8601_in_zone" }
+    },
+    {
+      "id": "t03-base64-encode",
+      "prompt": "Base64-encode this exact text: Hello, DevKit!",
+      "expect_tools": ["base64_encode"],
+      "check": { "kind": "equals", "value": "SGVsbG8sIERldktpdCE=" },
+      "truth": { "tool": "base64_encode", "args": { "text": "Hello, DevKit!" }, "field": "base64" }
+    },
+    {
+      "id": "t04-base64-decode",
+      "prompt": "Decode this Base64: RGV2S2l0IGFnZW50IHJvY2tz",
+      "expect_tools": ["base64_decode"],
+      "check": { "kind": "equals", "value": "DevKit agent rocks" },
+      "truth": { "tool": "base64_decode", "args": { "text": "RGV2S2l0IGFnZW50IHJvY2tz" }, "field": "text" }
+    },
+    {
+      "id": "t05-sha256",
+      "prompt": "What is the SHA-256 hash of the text abc? Give the hex digest in result.",
+      "expect_tools": ["hash_text"],
+      "check": { "kind": "equals", "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "ci": true },
+      "truth": { "tool": "hash_text", "args": { "text": "abc", "algorithm": "SHA-256" }, "field": "hex" }
+    },
+    {
+      "id": "t06-jwt-subject",
+      "prompt": "Decode this JWT and tell me its subject (sub) claim: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzQyIiwibmFtZSI6IkFuYSBTaWx2YSIsInJvbGVzIjpbImFkbWluIiwiYmlsbGluZyJdLCJpYXQiOjE3MzM4MTc2MDAsImV4cCI6NDEwMjQ0NDgwMH0.1deKtYPPISy4KaViXtUvADEeiXcYbb9NW7PBk8N1tnk",
+      "expect_tools": ["jwt_decode"],
+      "check": { "kind": "equals", "value": "user_42" },
+      "truth": { "tool": "jwt_decode", "args": { "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzQyIiwibmFtZSI6IkFuYSBTaWx2YSIsInJvbGVzIjpbImFkbWluIiwiYmlsbGluZyJdLCJpYXQiOjE3MzM4MTc2MDAsImV4cCI6NDEwMjQ0NDgwMH0.1deKtYPPISy4KaViXtUvADEeiXcYbb9NW7PBk8N1tnk" }, "field": "payload.sub" }
+    },
+    {
+      "id": "t07-jwt-expiry-iso",
+      "prompt": "When does this JWT expire? Decode it, convert its exp claim, and put the expiry as ISO 8601 UTC in result: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzQyIiwibmFtZSI6IkFuYSBTaWx2YSIsInJvbGVzIjpbImFkbWluIiwiYmlsbGluZyJdLCJpYXQiOjE3MzM4MTc2MDAsImV4cCI6NDEwMjQ0NDgwMH0.1deKtYPPISy4KaViXtUvADEeiXcYbb9NW7PBk8N1tnk",
+      "expect_tools": ["jwt_decode", "timestamp_convert"],
+      "check": { "kind": "regex", "value": "^2100-01-01T00:00:00(\\.000)?Z$" },
+      "truth": { "tool": "timestamp_convert", "args": { "value": "4102444800" }, "field": "iso8601_utc" }
+    },
+    {
+      "id": "t08-cron-invalid",
+      "prompt": "Is the cron expression \"61 * * * *\" valid? Put exactly valid or invalid in result.",
+      "expect_tools": ["cron_explain"],
+      "check": { "kind": "equals", "value": "invalid", "ci": true },
+      "truth": { "tool": "cron_explain", "args": { "expression": "61 * * * *" }, "field": "valid", "equals": false }
+    },
+    {
+      "id": "t09-camel-case",
+      "prompt": "Convert \"user account id\" to camelCase.",
+      "expect_tools": ["text_case"],
+      "check": { "kind": "equals", "value": "userAccountId" },
+      "truth": { "tool": "text_case", "args": { "text": "user account id", "to": "camel" }, "field": "result" }
+    },
+    {
+      "id": "t10-slug",
+      "prompt": "Make a URL slug for the title: Crème Brûlée & Café: 10 Recipes!",
+      "expect_tools": ["text_case"],
+      "check": { "kind": "equals", "value": "creme-brulee-and-cafe-10-recipes" },
+      "truth": { "tool": "text_case", "args": { "text": "Crème Brûlée & Café: 10 Recipes!", "to": "slug" }, "field": "result" }
+    },
+    {
+      "id": "t11-url-clean",
+      "prompt": "Remove the tracking parameters from this link: https://shop.example.com/p?id=7&utm_source=mail&utm_campaign=sale&fbclid=abc123",
+      "expect_tools": ["url_clean"],
+      "check": { "kind": "equals", "value": "https://shop.example.com/p?id=7" },
+      "truth": { "tool": "url_clean", "args": { "url": "https://shop.example.com/p?id=7&utm_source=mail&utm_campaign=sale&fbclid=abc123" }, "field": "clean_url" }
+    },
+    {
+      "id": "t12-subnet-broadcast",
+      "prompt": "What is the broadcast address of 192.168.10.77/26?",
+      "expect_tools": ["subnet_info"],
+      "check": { "kind": "equals", "value": "192.168.10.127" },
+      "truth": { "tool": "subnet_info", "args": { "cidr": "192.168.10.77/26" }, "field": "broadcast" }
+    },
+    {
+      "id": "t13-subnet-hosts",
+      "prompt": "How many usable host addresses are in 10.0.0.0/22? Put only the number in result.",
+      "expect_tools": ["subnet_info"],
+      "check": { "kind": "equals", "value": "1022", "numeric": true },
+      "truth": { "tool": "subnet_info", "args": { "cidr": "10.0.0.0/22" }, "field": "usable_hosts", "equals": 1022 }
+    },
+    {
+      "id": "t14-color-hsl",
+      "prompt": "Convert the color #1e90ff to HSL.",
+      "expect_tools": ["color_convert"],
+      "check": { "kind": "regex", "value": "209\\.6.*100%.*55\\.9%" },
+      "truth": { "tool": "color_convert", "args": { "color": "#1e90ff" }, "field": "hsl" }
+    },
+    {
+      "id": "t15-contrast",
+      "prompt": "What is the WCAG contrast ratio of text color #767676 on a #ffffff background? Put just the ratio number, like 4.5, in result.",
+      "expect_tools": ["contrast_check"],
+      "check": { "kind": "regex", "value": "^4\\.54(:1)?$" },
+      "truth": { "tool": "contrast_check", "args": { "foreground": "#767676", "background": "#ffffff" }, "field": "ratio", "equals": 4.54 }
+    },
+    {
+      "id": "t16-jsonpath",
+      "prompt": "From this JSON, list the titles of books priced under 10, comma-separated, in result: {\"books\":[{\"title\":\"Dune\",\"price\":8},{\"title\":\"Emma\",\"price\":22},{\"title\":\"Ulysses\",\"price\":9.5}]}",
+      "expect_tools": ["json_query"],
+      "check": { "kind": "all", "checks": [{ "kind": "contains", "value": "Dune" }, { "kind": "contains", "value": "Ulysses" }, { "kind": "not_contains", "value": "Emma" }] },
+      "truth": { "tool": "json_query", "args": { "json": "{\"books\":[{\"title\":\"Dune\",\"price\":8},{\"title\":\"Emma\",\"price\":22},{\"title\":\"Ulysses\",\"price\":9.5}]}", "path": "$.books[?(@.price < 10)].title" }, "field": "values", "equals": ["Dune", "Ulysses"] }
+    },
+    {
+      "id": "t17-json-invalid",
+      "prompt": "Is this valid JSON? Put exactly valid or invalid in result: {\"a\": 1,}",
+      "expect_tools": ["json_validate"],
+      "check": { "kind": "equals", "value": "invalid", "ci": true },
+      "truth": { "tool": "json_validate", "args": { "json": "{\"a\": 1,}" }, "field": "valid", "equals": false }
+    },
+    {
+      "id": "t18-semver-bump",
+      "prompt": "What is the next version after 1.4.2 for a minor release?",
+      "expect_tools": ["semver"],
+      "check": { "kind": "equals", "value": "1.5.0" },
+      "truth": { "tool": "semver", "args": { "operation": "bump", "version": "1.4.2", "other": "minor" }, "field": "next" }
+    },
+    {
+      "id": "t19-semver-range",
+      "prompt": "Does version 1.4.2 satisfy the npm range ^1.2.0 || ~2.0.1? Put exactly yes or no in result.",
+      "expect_tools": ["semver"],
+      "check": { "kind": "equals", "value": "yes", "ci": true },
+      "truth": { "tool": "semver", "args": { "operation": "satisfies", "version": "1.4.2", "other": "^1.2.0 || ~2.0.1" }, "field": "satisfies", "equals": true }
+    },
+    {
+      "id": "t20-url-param-base64",
+      "prompt": "Take the data query parameter from this URL and Base64-decode it: https://x.example/?data=SGVsbG8gVmVydGV4",
+      "expect_tools": ["base64_decode"],
+      "check": { "kind": "equals", "value": "Hello Vertex" },
+      "truth": { "tool": "base64_decode", "args": { "text": "SGVsbG8gVmVydGV4" }, "field": "text" }
+    }
+  ]
+}

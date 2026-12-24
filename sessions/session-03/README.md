@@ -1,43 +1,51 @@
 # Session 03 — DevKit Agent: an Agentic AI Chrome Plugin
 
 **Phase:** Part I — Agentic AI Engineering
-**Status:** Built and mock-tested · live demo runs and video pending
+**Status:** Built and tested with mocks · demo video published · live-run logs not yet added
 
-**YouTube demo:** _Add the link after recording._
-**Code:** [`extension/`](extension/) (load `extension/src` in Chrome)
+| | |
+|---|---|
+| **YouTube demo** | https://www.youtube.com/watch?v=HxqV6UHJC9w |
+| **Code** | [`extension/`](extension/) (load `extension/src` in Chrome) |
+| **LLM logs** | [`logs/`](logs/) — live-run exports still to be added (see [Demo examples](#demo-examples)) |
 
 ## The assignment
 
-Turn the Session 1 Chrome plugin with its Session 2 LLM into an **agentic** plugin that does something an LLM cannot do alone: call the LLM in a loop with the full history every time, show the reasoning chain and every tool call and result, and use at least 3 custom tools with a clear name, a described schema and helpful error messages.
+Assignment 1 was a Chrome plugin and Assignment 2 added an LLM to it. Assignment 3 makes it an **agentic** plugin that handles something an LLM can't do alone. It must:
+
+- call the LLM in a loop, with every query carrying all past interaction (query, LLM response, tool call, tool result, …);
+- show the agent's reasoning chain: each tool call and its result, not only the final answer;
+- use at least 3 custom tools, each with a clear name, a described schema and a helpful error message;
+- come with a YouTube demo, the code, the LLM logs and a README listing which tools each example used.
 
 ## What I built
 
-**DevKit Agent** runs in Chrome's side panel. You ask in plain English. The model (Gemini on Google Vertex, through OpenRouter) decides which tool to call, DevKit runs it, the result goes back to the model, and the loop repeats until the model gives a final answer.
+**DevKit Agent** runs in Chrome's side panel. You ask in plain English. A Gemini model on Google Vertex (through OpenRouter) chooses a tool, DevKit runs it, and the result goes back to the model. The loop repeats until the model gives a final answer, which is checked against a JSON schema.
 
 Three new tools let the agent do what a model can't:
 
 | Tool | What it does | Why the LLM can't do it alone |
 |---|---|---|
-| `read_current_page` | Reads the tab you are looking at: a summary, the selected text, the visible text, or the links | The model can't see your browser |
-| `fetch_json` | GETs live data from a public JSON API (GitHub, CoinGecko…) and can pick one value with JSONPath | The model's knowledge is old; it would guess numbers |
-| `create_watch` | Keeps checking a value in the background and sends a Chrome notification once when it goes above/below a threshold, equals it, or changes | The model only runs when you ask; it can't keep watching |
+| `read_current_page` | Reads the tab you're looking at: a summary, the selected text, the visible text or the links | The model can't see your browser |
+| `fetch_json` | GETs live data from a public JSON API (GitHub, CoinGecko…) and can pick one value with JSONPath | The model's knowledge is out of date, so it would guess numbers |
+| `create_watch` | Checks a value in the background and sends a Chrome notification once when it goes above or below a threshold, equals it, or changes | The model only runs when you ask, so it can't keep watching |
 
-Helpers `list_watches` and `cancel_watch` manage watches. The agent also keeps the **27 local DevKit tools** from Session 2 (JWT, timestamps, dates, hashes, Base64, JSONPath, subnets, colors, semver, units…), so it can chain web data with exact calculations: **32 tools in total**.
+Two helper tools manage watches: `list_watches` and `cancel_watch`. The agent also keeps the **27 local DevKit tools** from Session 2 (JWT, timestamps, dates, hashes, Base64, JSONPath, subnets, colors, semver, units and more). That makes **32 tools**, so it can combine live web data with exact calculations.
 
-### How the requirements are met
+### How each requirement is met
 
-| Requirement | Where |
+| Requirement | How |
 |---|---|
-| LLM called in a loop; each query carries **all** past interaction (query, LLM response, tool call, tool result, …) | `runAgent` in [`extension/src/lib/agent.js`](extension/src/lib/agent.js): one `messages` array, sent in full on every call. A test checks that each request carries more history than the one before. |
-| Show the reasoning chain, each tool call and result | The side panel shows 💭 *Thought* lines (the model is asked to start each tool turn with `Thought:`), then 🔧 each tool call with its arguments, then the DevKit result, then the validated answer. |
-| At least 3 custom tools | `read_current_page`, `fetch_json`, `create_watch` (+ `list_watches`, `cancel_watch`) in [`web-tools.js`](extension/src/lib/web-tools.js) and [`watch.js`](extension/src/lib/watch.js), registered in [`agent-tools.js`](extension/src/lib/agent-tools.js) |
-| Clear name and described schema | Every tool has a `verb_noun` name, a description and a JSON Schema with described, typed, required/optional arguments, plus an `example` of valid arguments |
-| Helpful error messages | Every error says what went wrong, how to fix it (`hint`), what is expected and an example (see below) |
-| LLM logs in the repository | **Export log (.md)** and **Export JSON** buttons save each run as *Iteration N → LLM response → Tool call → Tool result → … → Final answer*, the same shape as the class [`code5.py`](class-code/code5.py) output. Saved in [`logs/`](logs/) |
+| LLM called in a loop with all past interaction | `runAgent` in [`agent.js`](extension/src/lib/agent.js) keeps one `messages` list and sends all of it on every call. A test checks that each request carries more history than the one before. |
+| Reasoning chain visible | The side panel shows 💭 **Thought** lines (the model is asked to begin each tool turn with `Thought:`), then 🔧 each tool call with its arguments, the tool result, and the validated answer. |
+| 3+ custom tools | `read_current_page`, `fetch_json` and `create_watch` (plus `list_watches`, `cancel_watch`) in [`web-tools.js`](extension/src/lib/web-tools.js) and [`watch.js`](extension/src/lib/watch.js), registered in [`agent-tools.js`](extension/src/lib/agent-tools.js) |
+| Clear name and described schema | Each tool has a `verb_noun` name, a description, a JSON Schema with typed, described, required and optional arguments, and an `example` of valid arguments |
+| Helpful error messages | Each error says what went wrong and how to fix it, with the expected arguments and an example. See below. |
+| LLM logs | **Export log (.md)** and **Export JSON** save a run as *Iteration N → LLM response → Tool call → Tool result → … → Final answer*, the same shape as the class [`code5.py`](class-code/code5.py) output |
 
 ### Helpful error messages
 
-The model reads these and fixes its next call. Examples from the tests:
+The model reads these errors and fixes its next call. Examples from the tests:
 
 ```json
 { "error": "Invalid arguments for create_watch",
@@ -57,82 +65,100 @@ The model reads these and fixes its next call. Examples from the tests:
   "hint": "Ask the user to click \"Allow api.github.com\" under this tool result (or add it in Settings → Allowed sites), then run the request again." }
 ```
 
-Other cases covered: invalid or plain-http URLs, HTTP 401/403/404/429/5xx with a body snippet, non-JSON responses, timeouts (10 s), bodies over 300 KB, restricted pages (`chrome://`, the Web Store), no selected text, missing thresholds, unknown watch ids, and unknown tools (the error lists the available ones).
+Other cases with their own messages:
+- invalid URLs, or plain `http://` (allowed only for localhost);
+- HTTP 401, 403, 404, 429 and 5xx responses, with a snippet of the response body;
+- non-JSON responses, timeouts (10 s) and responses over 300 KB;
+- pages that can't be read (`chrome://` pages, the Chrome Web Store) and missing selected text;
+- a missing threshold, an unknown watch id, and unknown tools (the error lists the available ones).
 
 ## Demo examples
 
-Logs are exported from the extension after each live run.
-
-| # | Prompt | Tools the agent used | Log |
+| # | Prompt | Tools the agent is designed to use | Log |
 |---|---|---|---|
-| 1 | *Check the GitHub repo sagar431/EAG-V4 and alert me when it reaches 10 stars.* | `fetch_json` → `create_watch` | _logs/1-github-stars-watch.md (add after the live run)_ |
-| 2 | *Is there a JWT on this page? Does it expire before Friday in IST?* | `read_current_page` → `jwt_decode` → `timestamp_convert` → `date_difference` | _logs/2-jwt-on-page.md (add after the live run)_ |
-| 3 | *Get Bitcoin's INR price from CoinGecko and notify me if it drops below ₹50,00,000.* | `fetch_json` → `create_watch` | _logs/3-bitcoin-watch.md (add after the live run)_ |
+| 1 | *Check the GitHub repo sagar431/EAG-V4 and alert me when it reaches 10 stars.* | `fetch_json` → `create_watch` | Not added yet |
+| 2 | *Is there a JWT on this page? Does it expire before Friday in IST?* | `read_current_page` → `jwt_decode` → `timestamp_convert` → `date_difference` | Not added yet |
+| 3 | *Get Bitcoin's INR price from CoinGecko and notify me if it drops below ₹50,00,000.* | `fetch_json` → `create_watch` | Not added yet |
 
-The model chooses its own tools, so a live run may use a slightly different sequence. Update the "Tools the agent used" column from each exported log. For demo 2, open a page that shows a JWT first (for example, paste one into a GitHub gist or a docs page).
+**Log status:** no live-run logs are in the repository yet. The tool sequences above are the ones the mocked tests check. In a live run the model chooses its own tools, so the exact sequence can differ. To add the logs:
+1. Run each demo in the extension.
+2. Click **Export log (.md)** and save the file in [`logs/`](logs/).
+3. Update the **Log** column, and the tools column if the live run differed.
 
-`npm run logs:mock` writes **MOCK** versions of these 3 logs to `logs/mock/` (git-ignored) to preview the format. They come from a fake model and are not submission logs.
+For demo 2, first open a page that shows a JWT, for example a docs page or a GitHub gist containing one.
+
+`npm run logs:mock` writes **MOCK** versions of these three logs to `logs/mock/` to preview the format. They come from a fake model, are git-ignored, and aren't submission logs.
 
 ## Install and run
 
-1. In `chrome://extensions`, **remove** the Session 1 DevKit if it is installed, so you don't have two copies.
-2. Turn on **Developer mode**, click **Load unpacked**, choose `sessions/session-03/extension/src`.
-3. Open DevKit (toolbar icon or ⌘/Ctrl + Shift + Y) → **DevKit Agent**.
-4. **Settings:** paste your OpenRouter key again (this copy has a new extension ID, so it has its own storage). The key stays in `chrome.storage.local` and is never exported.
-5. **Allowed sites:** add `api.github.com` and `api.coingecko.com`, or click **Allow <site>** when the agent asks.
-6. Run a demo, then click **Export log (.md)** and save it into `sessions/session-03/logs/`.
+1. In `chrome://extensions`, remove the Session 1 DevKit if it's installed, so you don't have two copies.
+2. Turn on **Developer mode**, click **Load unpacked** and choose `sessions/session-03/extension/src`. This copy has a green-and-teal sparkle icon, so it's easy to tell apart from the purple DevKit icon.
+3. Open DevKit (toolbar icon, or ⌘/Ctrl + Shift + Y) → **DevKit Agent**.
+4. In **Settings**, paste your OpenRouter key. It's stored only in this browser (`chrome.storage.local`) and is never exported.
+5. Under **Allowed sites**, add `api.github.com` and `api.coingecko.com`, or click **Allow \<site\>** when the agent asks.
+6. Click **Send test notification** to check that Chrome and macOS show notifications.
+7. Run a demo, then use **Export log (.md)**.
 
-Model access is the same as Session 2: Gemini models served only by Google Vertex (`provider: { only: ["google-vertex"], allow_fallbacks: false }`). Default model `google/gemini-3.1-flash-lite`; `google/gemini-3.5-flash-lite` can be selected. To check your key and the Vertex route yourself: `node sessions/session-03/check_key.mjs` (prints only validity, usage and the provider, never the key).
+Model access is the same as Session 2: Gemini served only by Google Vertex (`provider: { only: ["google-vertex"], allow_fallbacks: false }`). The default model is `google/gemini-3.1-flash-lite`; `google/gemini-3.5-flash-lite` can also be selected. To check your key and the Vertex route, run `node sessions/session-03/check_key.mjs`. It prints only whether the key is valid, its usage and the provider, never the key.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | `scripting` + `activeTab` | `read_current_page` reads the tab you opened DevKit on |
-| `alarms` | Runs watch checks in the background on a schedule |
+| `alarms` | Runs watch checks in the background |
 | `notifications` | Tells you when a watch's condition is met |
-| `storage`, `sidePanel`, `contextMenus` | Same as before: settings, key, watches; the side panel; right-click actions |
-| Optional `https://*/*` | Asked **per site** with Chrome's prompt when you click Allow. Nothing is granted up front |
+| `storage`, `sidePanel`, `contextMenus` | Settings, the key and watches; the side panel; right-click actions |
+| Optional `https://*/*` | Requested **one site at a time** through Chrome's prompt when you click Allow. Nothing is granted up front |
 
-`fetch_json` only does GET requests over https (http only for localhost), sends no cookies or credentials, and stops after 10 s or 300 KB.
+`fetch_json` only makes GET requests over https, sends no cookies or credentials, and stops after 10 s or 300 KB.
 
 ## Tests
 
-All tests use mocks: no API key and no network.
+All tests use mocks, with no API key and no network.
 
 ```bash
 cd sessions/session-03
-npm test                     # 47 tests: tools, errors, watches, loop, transcript, logs, the 3 demos
+npm test                     # 51 tests: tools, errors, watches and notifications, loop, transcript, logs, the 3 demos
 cd extension
 npm install && npm test      # 41 DevKit library tests
-npm run test:e2e             # real Chrome with mocked OpenRouter and GitHub (several minutes)
+npm run test:e2e             # real Chrome with mocked OpenRouter and GitHub (takes several minutes)
 ```
 
-The end-to-end test runs the agent in Chrome with a mocked model and checks the Thought line, the Allow button, that no request is made before permission, both exports (and that the key is not in them), cancelling a watch, and a background alarm run.
+The end-to-end test runs the agent in Chrome with a mocked model. It checks:
+- the Thought line and the **Allow** button;
+- that no request is made before a site is allowed;
+- both exports, and that the key is not in them;
+- cancelling a watch;
+- a background alarm check.
+
+Clicking **Allow** can't be tested automatically, because Chrome's permission prompt needs a real person.
 
 ## Files
 
 ```text
 extension/src/lib/web-tools.js   fetch_json and read_current_page (URL rules, permissions, errors)
-extension/src/lib/watch.js       create/list/cancel watches, conditions, background checks, notifications
+extension/src/lib/watch.js       watches, conditions, background checks, notification status
 extension/src/lib/agent-tools.js 32 agent tools with schemas and examples
-extension/src/lib/agent.js       agent loop, tool env, error messages, Thought events, transcript
+extension/src/lib/agent.js       agent loop, tool environment, error messages, Thought events, transcript
 extension/src/lib/log.js         Markdown/JSON log export in the code5.py format
 extension/src/tools/agent.js     side-panel UI: reasoning chain, Allow buttons, sites, watches, export
 extension/src/background.js      alarms → watch checks → notifications
 tests/                           mock-only tests and the 3 demo scenarios
+logs/                            exported live-run logs (to be added)
 check_key.mjs                    live key and Vertex route check (you run it)
-class-code/                      code1.py … code5.py, class examples from the session (not part of the submission)
+class-code/                      code1.py … code5.py, class examples (not part of the submission)
 ```
 
-`extension/` is a copy of DevKit made for this assignment, so the Session 1 and 2 submissions stay unchanged.
+`extension/` is a separate copy of DevKit made for this assignment, so the Session 1 and Session 2 submissions stay unchanged.
 
 ## Limitations
 
-- Site access can only be granted by a click (a Chrome rule). The first run on a new site stops with an **Allow** button; click it and run again.
-- A watch notifies **once**, then stops. Checks run at most once a minute (Chrome alarms) and only while Chrome is running.
-- *Thought* lines depend on the model; it doesn't always write one.
-- No Telegram or email: that would mean storing a bot token or mail password in the extension. Chrome notifications show the same idea without a secret.
+- Site access can only be granted by a click (a Chrome rule). The first run on a new site stops with an **Allow** button; click it, then run again.
+- A watch notifies **once**, then stops. Checks run at most once a minute and only while Chrome is running.
+- Chrome can confirm only that it accepted a notification. Whether it appears is up to the operating system: check macOS **System Settings → Notifications → Google Chrome** and Focus mode.
+- **Thought** lines depend on the model, which doesn't always write one.
+- There's no Telegram or email option, because that would mean storing a bot token or mail password in the extension.
 - `read_current_page` can't read Chrome's own pages, the Web Store or the PDF viewer.
 
 ## Navigation

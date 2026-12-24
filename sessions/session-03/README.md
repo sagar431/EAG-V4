@@ -9,6 +9,15 @@
 | **Code** | [`extension/`](extension/) (load `extension/src` in Chrome) |
 | **LLM logs** | [`logs/`](logs/) — live-run exports still to be added (see [Demo examples](#demo-examples)) |
 
+![DevKit Agent workflow: (1) the user asks in plain English in the side panel; (2) the Gemini agent plans and picks a tool; (3) the extension runs Read Current Page, Fetch Public JSON or Create Background Watch and returns the result, repeating in a loop; (4) the final answer appears in the side panel, or a watch sends a browser notification.](docs/devkit-agent-workflow.png)
+
+*How DevKit Agent works.* A few labels in the diagram are simplified:
+- **"Verified answer":** the final reply is checked against a JSON schema (`answer`, `result`, `tools_used`), with one retry if it doesn't match. This checks the reply's format, not whether the answer is correct.
+- **"HTTP endpoints":** `fetch_json` only makes GET requests to `https://` URLs. Plain `http://` is allowed only for `localhost`, `127.0.0.1` and `[::1]`, and only on sites you've allowed.
+- **"Notification on update":** a watch notifies **once**, when its condition is met (`above`, `below`, `equals`, or `changes` compared with the previous check), and then stops. It doesn't notify on every update.
+
+The model is Gemini on Google Vertex, called through OpenRouter's tool-calling API.
+
 ## The assignment
 
 Assignment 1 was a Chrome plugin and Assignment 2 added an LLM to it. Assignment 3 makes it an **agentic** plugin that handles something an LLM can't do alone. It must:

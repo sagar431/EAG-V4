@@ -1,13 +1,13 @@
 # Session 03 — DevKit Agent: an Agentic AI Chrome Plugin
 
 **Phase:** Part I — Agentic AI Engineering
-**Status:** Built and tested with mocks · demo video published · live-run logs not yet added
+**Status:** Built and tested with mocks · demo video published · 4 live-run logs added
 
 | | |
 |---|---|
 | **YouTube demo** | https://www.youtube.com/watch?v=HxqV6UHJC9w |
 | **Code** | [`extension/`](extension/) (load `extension/src` in Chrome) |
-| **LLM logs** | [`logs/`](logs/) — live-run exports still to be added (see [Demo examples](#demo-examples)) |
+| **LLM logs** | [`logs/`](logs/): 4 live-run exports (see [Demo examples](#demo-examples)) |
 
 ![DevKit Agent workflow: (1) the user asks in plain English in the side panel; (2) the Gemini agent plans and picks a tool; (3) the extension runs Read Current Page, Fetch Public JSON or Create Background Watch and returns the result, repeating in a loop; (4) the final answer appears in the side panel, or a watch sends a browser notification.](docs/devkit-agent-workflow.png)
 
@@ -83,20 +83,36 @@ Other cases with their own messages:
 
 ## Demo examples
 
-| # | Prompt | Tools the agent is designed to use | Log |
-|---|---|---|---|
-| 1 | *Check the GitHub repo sagar431/EAG-V4 and alert me when it reaches 10 stars.* | `fetch_json` → `create_watch` | Not added yet |
-| 2 | *Is there a JWT on this page? Does it expire before Friday in IST?* | `read_current_page` → `jwt_decode` → `timestamp_convert` → `date_difference` | Not added yet |
-| 3 | *Get Bitcoin's INR price from CoinGecko and notify me if it drops below ₹50,00,000.* | `fetch_json` → `create_watch` | Not added yet |
+These logs are unedited **Export log (.md)** files from live runs on 24 Dec 2026. Each run used `google/gemini-3.1-flash-lite`, served by Google Vertex through OpenRouter.
 
-**Log status:** no live-run logs are in the repository yet. The tool sequences above are the ones the mocked tests check. In a live run the model chooses its own tools, so the exact sequence can differ. To add the logs:
-1. Run each demo in the extension.
-2. Click **Export log (.md)** and save the file in [`logs/`](logs/).
-3. Update the **Log** column, and the tools column if the live run differed.
+| # | Prompt (as run) | Tools the agent used | Model calls | Log |
+|---|---|---|---|---|
+| 1 | *Check the GitHub repo sagar431/EAG-V4 and alert me when it reaches 10 stars.* | `fetch_json` → `create_watch` | 3 | [1-github-stars-watch.md](logs/1-github-stars-watch.md) |
+| 2 | *Decode this public example JWT and tell me when it expires in IST and whether that is before Friday, December 25, 2026 in IST: …* | `jwt_decode` → `timestamp_convert` | 3 | [2-public-jwt-expiry-ist.md](logs/2-public-jwt-expiry-ist.md) |
+| 3 | *Explain the cron expression 0 9 * * 1-5, and convert 2026-12-25T03:30:00Z to Asia/Kolkata.* | `cron_explain` + `timestamp_convert` (both in one turn) | 2 | [3-cron-and-timezone.md](logs/3-cron-and-timezone.md) |
+| 4 | *List the existing demo watches and summarize their status.* | `list_watches` | 2 | [4-list-watches-status.md](logs/4-list-watches-status.md) |
 
-For demo 2, first open a page that shows a JWT, for example a docs page or a GitHub gist containing one.
+**What each run shows:**
+1. **Live data plus monitoring.** `fetch_json` read the repo's live star count (0 at the time). The model then called `create_watch` with `above 9`, which matches "reaches 10" for a whole-number count. At export time the watch was `active`, checking every 5 minutes. It was cancelled after the log was captured, so it isn't left running; log 4 shows it as `cancelled`.
+2. **Multi-step chaining.** The model passed the `exp` claim from `jwt_decode` into `timestamp_convert`, which gave 2024-02-19 20:35:23 IST, so the token expired long before 25 Dec 2026. The token is a public, already-expired example from [GeeksforGeeks](https://www.geeksforgeeks.org/web-tech/json-web-token-jwt/), not a real credential.
+3. **Two tools in one turn.** The model called both tools in a single turn, then answered from both results.
+4. **Reading watch state.** `list_watches` returned the 4 watches stored in the browser at 08:11 UTC, with none active. The model summarized them correctly as 1 triggered and 3 cancelled:
+   - **Todo 42 ID Watch** (`jsonplaceholder`, `$.id above 0`): cancelled.
+   - **Bitcoin INR demo** (CoinGecko, `$.bitcoin.inr above 0`): triggered at value 4,435,654, with notification status `sent`.
+   - **BTC INR 5M demo** (CoinGecko, `above 5000000`): cancelled at value 4,435,654.
+   - **EAG-V4 stars** (from log 1): cancelled.
 
-`npm run logs:mock` writes **MOCK** versions of these three logs to `logs/mock/` to preview the format. They come from a fake model, are git-ignored, and aren't submission logs.
+   `sent` means Chrome accepted the notification; it doesn't prove that macOS displayed it. The earlier watches came from test runs before these logs, which weren't exported.
+
+Every log follows the loop the assignment asks for: *LLM response → tool call → tool result → next LLM response, … → final answer*. The full history is sent on every call, so later calls show more input tokens.
+
+**Not covered by these logs:**
+- **`read_current_page`:** the live page-reading attempt failed and wasn't exported, so it isn't verified live. It is tested only with mocks, and run 2 passes the JWT in the prompt instead.
+- **The CoinGecko demo prompt:** there's no exported log for it. Log 4 only shows that two earlier CoinGecko watches existed, one triggered and one cancelled. It doesn't show the prompt or tool calls that created them.
+- **Thought lines:** the model didn't write a `Thought:` sentence in any of these runs. The side panel shows each tool call and result, but no 💭 line appears for them.
+- **Notifications:** no condition was met during runs 1–3. Log 4 records `sent` only for the earlier Bitcoin watch, and that is Chrome's acceptance, not on-screen proof.
+
+`npm run logs:mock` writes **MOCK** example logs to `logs/mock/` to preview the format. They come from a fake model, are git-ignored, and aren't submission logs.
 
 ## Install and run
 
@@ -154,7 +170,7 @@ extension/src/lib/log.js         Markdown/JSON log export in the code5.py format
 extension/src/tools/agent.js     side-panel UI: reasoning chain, Allow buttons, sites, watches, export
 extension/src/background.js      alarms → watch checks → notifications
 tests/                           mock-only tests and the 3 demo scenarios
-logs/                            exported live-run logs (to be added)
+logs/                            exported live-run logs (unedited)
 check_key.mjs                    live key and Vertex route check (you run it)
 class-code/                      code1.py … code5.py, class examples (not part of the submission)
 ```
